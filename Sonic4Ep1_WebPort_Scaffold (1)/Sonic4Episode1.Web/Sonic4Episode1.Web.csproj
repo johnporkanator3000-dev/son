@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);NICE_PHYSICS;WEB</DefineConstants>
+    <RootNamespace>Sonic4Episode1</RootNamespace>
+    <!-- Decompiled AppMain.cs is huge; AOT is optional and slow, enable later for speed -->
+    <!-- <RunAOTCompilation>true</RunAOTCompilation> -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- KNI: XNA-compatible framework with a Blazor/WebGL backend. Check nuget.org for the newest 3.x versions. -->
+    <PackageReference Include="nkast.Xna.Framework.Blazor" Version="3.12.9001" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="8.0.*" />
+  </ItemGroup>
+
+  <!-- Reuse the decompiled game code from the repo (shared project) -->
+  <Import Project="..\Sonic4Episode1.Shared\Sonic4Episode1.projitems" Label="Shared" />
+</Project>

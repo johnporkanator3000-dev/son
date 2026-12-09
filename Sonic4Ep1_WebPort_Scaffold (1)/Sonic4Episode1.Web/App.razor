@@ -1,0 +1,95 @@
+@inject IJSRuntime JS
+
+<canvas id="theCanvas" style="position:fixed;inset:0;width:100%;height:100%;display:block;background:#000"></canvas>
+
+@if (!_started)
+{
+    <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;color:#fff;font-family:sans-serif;text-align:center">
+        <div style="max-width:560px;padding:24px">
+            <h2>Sonic 4 Episode I &ndash; web port</h2>
+            <p>Choose <b>your own</b> game package: the Windows Phone <code>.xap</code>, or a zip containing its
+               <code>Content</code> folder (with music already converted to .ogg). Files stay in your browser and are not uploaded anywhere.</p>
+            <InputFile OnChange="OnFile" accept=".xap,.zip" disabled="@_busy" />
+            <p style="min-height:1.5em">@_status</p>
+        </div>
+    </div>
+}
+
+@code {
+    bool _started, _busy;
+    string _status = "";
+    Game _game;
+
+    async Task OnFile(InputFileChangeEventArgs e)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            _status = "Reading file...";
+            StateHasChanged();
+            await Task.Yield();
+
+            var ms = new MemoryStream();
+            using (var s = e.File.OpenReadStream(maxAllowedSize: 700L * 1024 * 1024))
+                await s.CopyToAsync(ms);
+            ms.Position = 0;
+
+            int loaded = 0;
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name)) continue;           // folder entry
+                    var name = entry.FullName.Replace('\\', '/');
+                    int i = name.IndexOf("Content/", StringComparison.OrdinalIgnoreCase);
+                    if (i < 0) continue;                                       // only the Content folder matters
+                    name = name.Substring(i);
+                    if (name.EndsWith(".wma", StringComparison.OrdinalIgnoreCase)) continue; // browsers can't play WMA
+
+                    var buf = new byte[entry.Length];
+                    using (var es = entry.Open()) es.ReadExactly(buf);
+                    WebFileStore.Add(name, buf);
+
+                    if (++loaded % 25 == 0)
+                    {
+                        _status = $"Unpacking... {loaded} files";
+                        StateHasChanged();
+                        await Task.Yield();
+                    }
+                }
+            }
+            ms = null;
+
+            if (loaded == 0 || !WebFileStore.TryGet("Content/small.xnb", out _))
+            {
+                _status = "That file doesn't look like the Sonic 4 Ep.1 package (no Content/small.xnb found).";
+                return;
+            }
+
+            _status = $"Loaded {loaded} files. Starting...";
+            _started = true;
+            StateHasChanged();
+            await Task.Yield();
+            await JS.InvokeVoidAsync("initRenderJS", DotNetObjectReference.Create(this));
+        }
+        catch (Exception ex)
+        {
+            _status = "Error: " + ex.Message;
+            Console.WriteLine(ex);
+        }
+        finally { _busy = false; }
+    }
+
+    // Called by renderJS.js once per animation frame (same pattern as the KNI Blazor template).
+    [JSInvokable]
+    public void TickDotNet()
+    {
+        if (_game == null)
+        {
+            _game = new WebSonic();
+            _game.Run();
+        }
+        _game.Tick();
+    }
+}
